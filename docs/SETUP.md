@@ -89,7 +89,7 @@ CREATE TABLE public.work_orders (
 | `notas_extra` | Texto libre, opcional, al finalizar | `index.html:1531` |
 | `created_at` | Generado automaticamente por Supabase | Default de la tabla |
 
-> Nota: este es el esquema observado en el codigo fuente. El repositorio versiona `database/safe-order-operations.sql` exclusivamente para crear el RPC de restauracion; no crea ni modifica esta tabla ni sus politicas RLS.
+> Nota: este es el esquema observado en el codigo fuente. El repositorio versiona `database/safe-order-operations.sql` (agrega las columnas de planilla y los RPC de restauracion y fotos) y `database/public-order-link.sql` (RPC del enlace publico); ninguno crea la tabla ni modifica sus politicas RLS.
 
 ---
 
@@ -108,7 +108,7 @@ La tabla `work_orders` debe tener RLS habilitado. Las politicas actuales segun e
 4. **admin_update_own** — authenticated, UPDATE, `auth.uid() = user_id`
 5. **admin_delete_own** — authenticated, DELETE, `auth.uid() = user_id`
 
-**Implicacion para la vista publica**: las politicas anteriores requieren un usuario autenticado (`auth.uid()` no es null) y coincidencia con `user_id`. Las consultas anonimas (sin sesion) estan bloqueadas. El enlace publico del cliente (`?id=<uuid>`) no podra resolver ordene hasta agregar una politica publica de solo lectura o una funcion RPC que permita consulta anonima por `id`.
+**Implicacion para la vista publica**: las politicas anteriores requieren un usuario autenticado (`auth.uid()` no es null) y coincidencia con `user_id`, asi que las consultas anonimas directas a la tabla siguen bloqueadas (y deben seguir asi). El enlace publico del cliente (`?id=<uuid>`) usa en cambio el RPC `get_public_work_order(uuid)`, creado por `database/public-order-link.sql`: devuelve solo la orden con ese UUID exacto, sin `user_id` ni `telefono`, y no permite listar ni buscar ordenes. **No agregar una politica `SELECT` para `anon` en `work_orders`**: expondria todas las ordenes de todos los talleres. Ver `database/README.md`.
 
 ---
 
@@ -143,6 +143,7 @@ La tabla `work_orders` debe tener RLS habilitado. Las politicas actuales segun e
    - [ ] RLS habilitado en `work_orders` con las politicas descritas.
    - [ ] Bucket `photos` creado (publico o con politicas de lectura publica + escritura autenticada).
    - [ ] Revisar y aplicar manualmente `database/safe-order-operations.sql` siguiendo `database/README.md`. La migracion debe probarse primero en staging y no se considera desplegada por estar en el repositorio.
+   - [ ] Aplicar `database/public-order-link.sql` (RPC del enlace publico para clientes) siguiendo `database/README.md`.
 
 2. **Frontend**
    - [ ] Valores de `SUPABASE_URL` y `SUPABASE_ANON_KEY` actualizados en `index.html` (lineas 464-471).
@@ -158,6 +159,7 @@ La tabla `work_orders` debe tener RLS habilitado. Las politicas actuales segun e
    - [ ] Abrir la aplicacion, registrar un usuario, confirmar el correo.
    - [ ] Crear una orden con fotos y verificar que se suben al bucket.
    - [ ] Finalizar la orden y verificar el enlace de WhatsApp.
+   - [ ] Abrir el enlace `?id=<uuid>` en una ventana privada (sin sesion) y confirmar que muestra la orden.
    - [ ] Probar backup y restauracion.
    - [ ] Verificar que el Service Worker se registra (pestana Application > Service Workers en DevTools).
 
@@ -165,6 +167,6 @@ La tabla `work_orders` debe tener RLS habilitado. Las politicas actuales segun e
 
 ## Notas
 
-- La unica migracion versionada, `database/safe-order-operations.sql`, agrega el RPC transaccional de restore y falla si no encuentra el esquema, privilegios y RLS esperados. Los demas cambios de esquema deben gestionarse como migraciones revisadas por separado.
+- Migraciones versionadas en `database/`: `safe-order-operations.sql` (columnas de planilla, RPC transaccional de restore y de fotos; falla si no encuentra el esquema, privilegios y RLS esperados) y `public-order-link.sql` (RPC de solo lectura para el enlace publico). Los demas cambios de esquema deben gestionarse como migraciones revisadas por separado.
 - La clave anon es segura para el frontend; las politicas RLS protegen el acceso a los datos. No exponer la service_role key en el frontend.
 - El numero de orden se genera en el navegador con max+1; en uso concurrente pueden producirse colisiones. Para evitarlo, se podria usar un contador secuencial en la base de datos o una funcion RPC.

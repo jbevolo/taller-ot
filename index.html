@@ -2293,6 +2293,8 @@
          * @param {string} orderId - UUID de la orden a consultar
          * @returns {Promise<void>}
          */
+        const PUBLIC_ORDER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
         async function showPublicOrderView(orderId) {
             // Ocultar contenedores de la app privada
             authContainer.classList.add('hidden');
@@ -2302,12 +2304,15 @@
             publicContainer.classList.remove('hidden');
             
             try {
-                // Consultar la orden a Supabase por ID
+                // El cliente no tiene sesión: RLS bloquea SELECT directo sobre work_orders.
+                // El RPC get_public_work_order devuelve solo esta orden y sin datos privados
+                // (ver database/public-order-link.sql).
+                if (!PUBLIC_ORDER_ID_PATTERN.test(orderId)) {
+                    showPublicError("El enlace de la orden no es válido.");
+                    return;
+                }
                 const { data: order, error } = await supabaseClient
-                    .from('work_orders')
-                    .select('*')
-                    .eq('id', orderId)
-                    .single();
+                    .rpc('get_public_work_order', { p_id: orderId });
                 
                 if (error) throw error;
                 
