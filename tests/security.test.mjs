@@ -93,11 +93,12 @@ test('stored payloads remain inert in table, detail, public, notification, and p
     assert.equal(gallery.children[1].children[0].src, '');
     assert.equal(typeof gallery.children[0].children[0].onclick, 'function');
 
-    app.client.from = () => ({
-        select() { return this; },
-        eq() { return this; },
-        single: async () => ({ data: malicious, error: null })
-    });
+    app.client.from = () => { throw new Error('public view must not query work_orders directly'); };
+    app.client.rpc = async (name, args) => {
+        assert.equal(name, 'get_public_work_order');
+        assert.equal(args.p_id, malicious.id);
+        return { data: malicious, error: null };
+    };
     await app.evaluate(`showPublicOrderView('${malicious.id}')`);
     assert.equal(app.get('pub-trabajos').textContent, payload);
     assert.equal(app.get('pub-notas').textContent, payload);
@@ -107,4 +108,25 @@ test('stored payloads remain inert in table, detail, public, notification, and p
     assert.equal(app.get('notification-message').textContent, payload);
     assert.ok(!app.get('public-container').innerHTML.includes(payload));
     assert.ok(app.get('public-container').innerHTML.includes('&lt;script&gt;'));
+});
+
+test('public link rejects malformed ids and reports missing orders without querying the table', async () => {
+    const app = await createApp();
+    const calls = [];
+    app.client.from = () => { throw new Error('public view must not query work_orders directly'); };
+    app.client.rpc = async (name, args) => {
+        calls.push([name, args.p_id]);
+        return { data: null, error: null };
+    };
+
+    await app.evaluate(`showPublicOrderView('not-a-uuid,or=(id.neq.0)')`);
+    assert.deepEqual(calls, []);
+    assert.ok(app.get('public-container').innerHTML.includes('no es válido'));
+
+    const app2 = await createApp();
+    app2.client.from = app.client.from;
+    app2.client.rpc = app.client.rpc;
+    await app2.evaluate(`showPublicOrderView('${order().id}')`);
+    assert.deepEqual(calls, [['get_public_work_order', order().id]]);
+    assert.ok(app2.get('public-container').innerHTML.includes('No se encontró'));
 });
