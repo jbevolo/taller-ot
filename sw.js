@@ -6,7 +6,7 @@
  */
 
 /** @type {string} Nombre del cache actual */
-const CACHE_NAME = "taller-ot-v3";
+const CACHE_NAME = "taller-ot-v4";
 
 /** @type {string[]} Assets a precachear para uso offline */
 const ASSETS = [
