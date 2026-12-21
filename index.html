@@ -190,7 +190,8 @@
                             <div class="grid grid-cols-2 gap-4">
                                 <div>
                                     <label for="order-number" class="block text-sm font-medium text-gray-700">N° Orden</label>
-                                    <input type="number" id="order-number" class="mt-1 block w-full bg-gray-100 border-gray-300 rounded-md p-3" readonly>
+                                    <input type="number" id="order-number" class="mt-1 block w-full bg-gray-100 border-gray-300 rounded-md p-3" readonly aria-describedby="order-number-hint">
+                                    <p id="order-number-hint" class="mt-1 text-xs text-gray-500">Provisorio: el número definitivo lo asigna el servidor al guardar.</p>
                                 </div>
                                 <div>
                                     <label for="fecha" class="block text-sm font-medium text-gray-700">Fecha</label>
@@ -1417,8 +1418,10 @@
         }
 
         /**
-         * Calcula y establece el siguiente número de orden disponible.
-         * Toma el máximo número existente y suma 1, o inicia en 1 si no hay órdenes.
+         * Muestra una vista previa del próximo número de orden (máximo + 1).
+         * Es solo orientativo: el número definitivo lo asigna la base de datos
+         * al insertar (trigger de database/order-number-sequence.sql), para que
+         * dos dispositivos guardando a la vez no repitan número.
          * @function setNextOrderNumber
          * @returns {void}
          */
@@ -1661,7 +1664,7 @@
                     const newOrder = {
 
                     user_id: context.id,
-                    order_number: parseInt(orderNumberInput.value),
+                    // order_number lo asigna la base de datos (no se envía desde el cliente).
                     fecha: document.getElementById('fecha').value,
                     nombre: document.getElementById('nombre').value,
                     telefono: document.getElementById('telefono').value,
@@ -1682,7 +1685,7 @@
 
                 let result;
                 try {
-                    result = await supabaseClient.from('work_orders').insert([newOrder]);
+                    result = await supabaseClient.from('work_orders').insert([newOrder]).select('order_number');
                 } catch (error) {
                     throw photoError('persistence', error.message, true);
                 }
@@ -1695,7 +1698,10 @@
                     throw persistenceFailure(result.error, combineCleanupResults(photoCleanup, verificationCleanup));
                 }
 
-                showNotification("Orden guardada online correctamente.");
+                const assignedNumber = Array.isArray(result.data) ? result.data[0]?.order_number : null;
+                showNotification(assignedNumber != null
+                    ? `Orden #${assignedNumber} guardada online correctamente.`
+                    : "Orden guardada online correctamente.");
                 workOrderForm.reset();
                 document.getElementById('fecha').valueAsDate = new Date();
                 updateFechaDisplay();

@@ -30,6 +30,38 @@ drop function if exists public.restore_work_orders(jsonb, uuid);
 
 The frontend will then report that safe restore is unavailable. Do not restore the previous browser-side DELETE-then-INSERT implementation.
 
+# Deploy server-side order numbers
+
+`order-number-sequence.sql` moves `order_number` assignment from the browser (max + 1 computed on each device) to PostgreSQL, so two devices saving at the same time can no longer produce the same number.
+
+- A `BEFORE INSERT` trigger fills `order_number` with the owner's maximum + 1 when the insert leaves it empty. A per-owner transaction advisory lock makes concurrent inserts of the same account wait for each other.
+- Numbering stays per owner (`user_id`). Explicit numbers, such as those sent by `restore_work_orders`, are kept as given.
+- A `DEFERRABLE INITIALLY DEFERRED` unique constraint on `(user_id, order_number)` is the final guarantee; being deferred, a restore can renumber rows inside one transaction.
+
+## Deployment checklist
+
+1. Back up the database. Look for existing duplicates; the migration refuses to install while any exist and lists them:
+   ```sql
+   select user_id, order_number, count(*) from public.work_orders
+   group by 1, 2 having count(*) > 1;
+   ```
+   Renumber each duplicate (for example, to the owner's maximum + 1) before continuing.
+2. Run `node --test tests/*.test.mjs`. `tests/order-number.test.mjs` starts an isolated PostgreSQL cluster and proves concurrent inserts get distinct numbers.
+3. Apply `order-number-sequence.sql` (it is transactional and idempotent).
+4. Deploy `index.html` **after** the migration. The new page no longer sends `order_number`; without the trigger the insert fails on the `NOT NULL` column and nothing is saved.
+
+## Rollback boundary
+
+```sql
+drop trigger if exists work_orders_assign_order_number on public.work_orders;
+drop function if exists public.assign_work_order_number();
+alter table public.work_orders drop constraint if exists work_orders_user_order_number_key;
+```
+
+Roll back `index.html` together with the trigger: the page relies on the database to assign the number.
+
+---
+
 ---
 
 # Cómo aplicar las migraciones en Supabase (paso a paso)
@@ -55,7 +87,7 @@ Pasos:
    ```
 
    Deben aparecer las tres funciones (`prosecdef` = `true` solo en `get_public_work_order`).
-7. Publicá el `index.html` nuevo y abrí un enlace `index.html?id=<uuid>` en una ventana privada (sin sesión). Debe mostrar la orden. Si el navegador muestra la versión vieja, recargá: el Service Worker cambió de versión (`taller-ot-v5`).
+7. Publicá el `index.html` nuevo y abrí un enlace `index.html?id=<uuid>` en una ventana privada (sin sesión). Debe mostrar la orden. Si el navegador muestra la versión vieja, recargá: el Service Worker cambió de versión (`taller-ot-v6`).
 
 Si preferís la CLI: `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/safe-order-operations.sql` y luego lo mismo con `public-order-link.sql`, usando la cadena de conexión del rol `postgres` (*Project Settings → Database*).
 

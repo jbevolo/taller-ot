@@ -31,10 +31,14 @@ test("creation payload carries optional canonical verification checklist and saf
         remove: async () => ({ error: null }),
     });
     app.client.from = (table) => ({
-        insert: async (rows) => {
-            inserted = { table, rows };
-            return { error: null };
-        },
+        insert: (rows) => ({
+            select: async (columns) => {
+                inserted = { table, rows, columns };
+                return { data: [{ order_number: 42 }], error: null };
+            },
+        }),
+        // fetchOrders() refresh after saving
+        select: () => ({ eq: () => ({ order: async () => ({ data: [], error: null }) }) }),
     });
 
     app.set("testNote", `Checked ${malicious}`);
@@ -53,6 +57,16 @@ test("creation payload carries optional canonical verification checklist and saf
     assert.equal(inserted.table, "work_orders");
     const row = inserted.rows[0];
     assert.equal(row.user_id, USER_A);
+    assert.equal(
+        Object.hasOwn(row, "order_number"),
+        false,
+        "the database assigns order_number; the browser must not send it",
+    );
+    assert.equal(inserted.columns, "order_number");
+    assert.match(
+        app.get("notification-message").textContent,
+        /Orden #42 guardada/,
+    );
     assert.deepEqual(Object.keys(row.verification_checklist), [
         "REGULADOR",
         "MANGUERAS GNC",
@@ -107,11 +121,13 @@ test("new order retains uploaded verification attachments when insert outcome is
             },
         });
         app.client.from = () => ({
-            insert: async () => {
-                if (insertResult === "throw")
-                    throw new Error("network unknown");
-                return null;
-            },
+            insert: () => ({
+                select: async () => {
+                    if (insertResult === "throw")
+                        throw new Error("network unknown");
+                    return null;
+                },
+            }),
         });
         app.set("verificationSelectedFiles", [
             { name: "check.pdf", type: "application/pdf" },
@@ -147,10 +163,12 @@ test("new order stale-context insert outcome retains uploaded verification attac
         },
     });
     app.client.from = () => ({
-        insert: async () => {
-            app.login(USER_B);
-            return { error: null };
-        },
+        insert: () => ({
+            select: async () => {
+                app.login(USER_B);
+                return { data: [{ order_number: 1 }], error: null };
+            },
+        }),
     });
     app.set("verificationSelectedFiles", [
         { name: "check.pdf", type: "application/pdf" },
@@ -181,7 +199,9 @@ test("new order explicit insert failure compensates verification attachments exa
         },
     });
     app.client.from = () => ({
-        insert: async () => ({ error: { message: "insert rejected" } }),
+        insert: () => ({
+            select: async () => ({ data: null, error: { message: "insert rejected" } }),
+        }),
     });
     app.set("verificationSelectedFiles", [
         { name: "check.pdf", type: "application/pdf" },
@@ -211,9 +231,9 @@ test("verification attachments reject unsupported types before storage or persis
         },
     });
     app.client.from = () => ({
-        insert: async () => {
+        insert: () => {
             inserts++;
-            return { error: null };
+            return { select: async () => ({ data: [], error: null }) };
         },
     });
     app.set("verificationSelectedFiles", [

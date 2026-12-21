@@ -272,7 +272,7 @@ test('new-order persistence rejection compensates its uploads', async () => {
     app.login();
     const storage = installStorage(app, [path => ({ data: { path }, error: null })]);
     app.set('selectedFotosFiles', files(1));
-    app.client.from = () => ({ insert: async () => ({ error: { message: 'insert rejected' } }) });
+    app.client.from = () => ({ insert: () => ({ select: async () => ({ data: null, error: { message: 'insert rejected' } }) }) });
 
     await app.get('work-order-form').dispatch('submit');
 
