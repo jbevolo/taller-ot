@@ -123,7 +123,7 @@ export async function createApp() {
                 eq(key, value) { (query.filters ||= []).push([key, value]); return chain; },
                 order() { return chain; },
                 single: async () => ({ data: order(), error: null }),
-                insert: async () => ({ error: null }),
+                insert() { return chain; },
                 update() { return chain; },
                 delete() { return chain; },
                 then(done) { return Promise.resolve({ data: [], error: null }).then(done); }
