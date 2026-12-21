@@ -565,6 +565,21 @@
         }
 
         /** Sincroniza el valor ISO del selector nativo con el formato visible DD-MM-AAAA. */
+        /**
+         * Devuelve la fecha local de hoy en formato ISO (YYYY-MM-DD).
+         * No usa valueAsDate porque toma la fecha en UTC (de noche en Argentina daría mañana).
+         */
+        function fechaHoyISO() {
+            const d = new Date();
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        /** Pone la fecha de hoy en el formulario y actualiza el texto visible. */
+        function setFechaHoy() {
+            document.getElementById('fecha').value = fechaHoyISO();
+            updateFechaDisplay();
+        }
+
         function updateFechaDisplay() {
             const fechaInput = document.getElementById('fecha');
             document.getElementById('fecha-display').textContent = formatFecha(fechaInput.value) || 'DD-MM-AAAA';
@@ -994,6 +1009,7 @@
             morePhotosToUpload = [];
             clearTimeout(searchTimeout);
             workOrderForm.reset();
+            setFechaHoy();
             document.getElementById('complete-order-form').reset();
             orderNumberInput.value = '';
             userDisplay.textContent = '';
@@ -1703,8 +1719,7 @@
                     ? `Orden #${assignedNumber} guardada online correctamente.`
                     : "Orden guardada online correctamente.");
                 workOrderForm.reset();
-                document.getElementById('fecha').valueAsDate = new Date();
-                updateFechaDisplay();
+                setFechaHoy();
                     selectedFotosFiles = [];
                     verificationSelectedFiles = [];
                     verificationChecklistState = normalizeVerificationChecklist();
@@ -2816,10 +2831,9 @@
         } else {
             checkUser();
             const fechaInput = document.getElementById('fecha');
-            fechaInput.valueAsDate = new Date();
             fechaInput.addEventListener('input', updateFechaDisplay);
             fechaInput.addEventListener('change', updateFechaDisplay);
-            updateFechaDisplay();
+            setFechaHoy();
         }
 
         /**
