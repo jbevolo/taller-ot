@@ -43,6 +43,7 @@ No hay paso de compilacion, bundler ni framework JavaScript. Toda la aplicacion 
 | `icon.png` | Icono de la PWA (512x512) |
 | `docs/SETUP.md` | Guia de configuracion del backend Supabase y checklist de despliegue |
 | `database/safe-order-operations.sql` | Migracion manual para restauracion transaccional segura |
+| `database/public-order-link.sql` | Migracion manual: RPC de solo lectura para el enlace publico del cliente (`?id=`) |
 | `database/README.md` | Precondiciones, despliegue y rollback de la migracion |
 | `tests/*.test.mjs` | Pruebas enfocadas del frontend real y PostgreSQL local |
 | `README.md` | Este documento |
@@ -158,7 +159,7 @@ En resumen: la PWA cachea el shell de la aplicacion para que la interfaz cargue 
 
 1. **Inyeccion HTML via innerHTML**: los campos de texto (novedades, notas_extra, mensajes de error) se insertan en el DOM usando `innerHTML` sin sanitizacion (`index.html:1230`, `index.html:1656`, `index.html:1728`, `index.html:1197`). Si se importan backups de fuentes no confiables, existe riesgo de XSS.
 
-2. **Enlace publico de cliente no funcional**: la vista publica consulta `work_orders` como rol anonimo (`index.html:1618-1622`), pero las politicas RLS actuales requieren `auth.uid() = user_id` para todas las operaciones. El enlace `?id=<uuid>` no resolvera ordenes hasta agregar una politica publica o funcion RPC que permita lectura anonima por `id`.
+2. **Enlace publico de cliente requiere migracion**: la vista publica llama al RPC `get_public_work_order(uuid)` en lugar de leer `work_orders` (bloqueada por RLS para anonimos). El enlace `?id=<uuid>` funciona solo despues de aplicar `database/public-order-link.sql` (ver `database/README.md`). El RPC devuelve una sola orden por UUID exacto, sin `telefono` ni `user_id`; quien tenga el enlace puede verla.
 
 3. **Numero de orden por max+1**: el siguiente numero de orden se calcula sumando 1 al maximo existente en el navegador (`index.html:897`). En uso concurrente (multiples usuarios creando ordene simultaneamente), pueden producirse colisiones de numero de orden.
 
@@ -187,7 +188,7 @@ En resumen: la PWA cachea el shell de la aplicacion para que la interfaz cargue 
 | Formas de pago: Efectivo, Transferencia, Debito, Credito | `index.html:409-412` |
 | Backup: exporta `allOrders` como JSON | `index.html:1832-1845` |
 | Restore: borra ordene del usuario, inserta nuevas | `index.html:1890-1920` |
-| Vista publica: `?id=` en URL, consulta anonima | `index.html:1963-1966`, `index.html:1618-1622` |
+| Vista publica: `?id=` en URL, RPC anonimo `get_public_work_order` | `index.html` (`showPublicOrderView`), `database/public-order-link.sql` |
 | Impresion: nueva ventana con Tailwind CDN | `index.html:1758-1794` |
 | WhatsApp: genera link wa.me | `index.html:1567-1594` |
 | SW: cache-first, precache 4 assets | `sw.js:12-17`, `sw.js:35-38` |

@@ -57,6 +57,10 @@ const verificationChecklist = (overrides = {}) =>
             { status: null, note: "", ...(overrides[item] || {}) },
         ]),
     );
+const publicLinkMigration = readFileSync(
+    new URL("../database/public-order-link.sql", import.meta.url),
+    "utf8",
+);
 const restore = (orders, owner = USER_A) =>
     `select public.restore_work_orders(${json(orders)}, '${owner}');`;
 const photos = (add = [], remove = [], id = ORDER_ID, owner = USER_A) =>
@@ -288,6 +292,56 @@ test("local PostgreSQL proves restore transaction rollback and ownership boundar
                 assert.throws(
                     () => sql(`set role anon; ${photos()}`),
                     /permission denied/,
+                );
+            },
+        );
+
+        await t.test(
+            "public link RPC returns one order to anon without private fields or table access",
+            () => {
+                sql(publicLinkMigration);
+                sql(publicLinkMigration);
+                sql(asOwner(restore([order({ telefono: "PRIVATE-PHONE" })])));
+                assert.equal(
+                    sql(`select has_table_privilege('anon', 'public.work_orders', 'select');`),
+                    "f",
+                );
+                assert.equal(
+                    sql(`select prosecdef from pg_proc where oid =
+                'public.get_public_work_order(uuid)'::regprocedure;`),
+                    "t",
+                );
+                assert.throws(
+                    () => sql(`set role anon; select count(*) from public.work_orders;`),
+                    /permission denied/,
+                );
+                const shared = JSON.parse(
+                    sql(`set role anon; select public.get_public_work_order('${ORDER_ID}');`),
+                );
+                assert.equal(shared.id, ORDER_ID);
+                assert.equal(shared.nombre, "Customer");
+                assert.equal(shared.dominio, "AAA123");
+                assert.ok(Array.isArray(shared.fotos));
+                assert.ok("verification_checklist" in shared);
+                assert.ok(!("telefono" in shared));
+                assert.ok(!("user_id" in shared));
+                assert.ok(!JSON.stringify(shared).includes("PRIVATE-PHONE"));
+                assert.equal(
+                    sql(`set role anon; select public.get_public_work_order(
+                '99999999-9999-4999-8999-999999999999') is null;`),
+                    "t",
+                );
+                // A different owner's authenticated session can open the same link too.
+                assert.equal(
+                    JSON.parse(sql(asOwner(
+                        `select public.get_public_work_order('${ORDER_ID}');`,
+                        USER_B,
+                    ))).id,
+                    ORDER_ID,
+                );
+                assert.throws(
+                    () => sql(`set role anon; select public.get_public_work_order('not-a-uuid');`),
+                    /invalid input syntax for type uuid/,
                 );
             },
         );

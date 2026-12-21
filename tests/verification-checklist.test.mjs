@@ -549,15 +549,11 @@ test("admin detail, public view, and printing render verification safely", async
     assert.ok(!printOutput.includes(malicious));
     assert.ok(!printOutput.includes(`${malicious}.xlsx`));
 
-    app.client.from = () => ({
-        select() {
-            return this;
-        },
-        eq() {
-            return this;
-        },
-        single: async () => ({ data: checked, error: null }),
-    });
+    app.client.rpc = async (name, args) => {
+        assert.equal(name, "get_public_work_order");
+        assert.equal(args.p_id, checked.id);
+        return { data: checked, error: null };
+    };
     await app.evaluate(`showPublicOrderView('${checked.id}')`);
     assert.ok(
         app

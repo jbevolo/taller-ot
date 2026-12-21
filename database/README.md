@@ -59,3 +59,50 @@ alter table public.work_orders drop constraint if exists work_orders_user_order_
 ```
 
 Roll back `index.html` together with the trigger: the page relies on the database to assign the number.
+
+---
+
+---
+
+# Cómo aplicar las migraciones en Supabase (paso a paso)
+
+Hay dos archivos y se aplican **en este orden**, una sola vez cada uno (los dos son idempotentes: volver a correrlos no rompe nada):
+
+1. `safe-order-operations.sql`: agrega las columnas `verification_checklist` / `verification_files` y los RPC `restore_work_orders` y `change_order_photos`. Sin esto, la planilla de verificación, las fotos y la restauración de backups fallan.
+2. `public-order-link.sql`: crea el RPC `get_public_work_order` para que funcione el enlace del cliente (`?id=<uuid>`).
+
+Pasos:
+
+1. Entrá a [supabase.com/dashboard](https://supabase.com/dashboard) y abrí el proyecto del taller.
+2. **Backup primero**: *Database → Backups* (o exportá desde la app con el botón "Backup").
+3. Abrí *SQL Editor → New query*. El editor corre como el rol `postgres`, que es el dueño de la tabla: es lo que necesitan las migraciones.
+4. Pegá el contenido completo de `safe-order-operations.sql` y tocá **Run**. Debe terminar con "Success. No rows returned". Si aparece un error que empieza con `Missing...`, `An applicable authenticated RLS policy...`, etc., **no se aplicó nada** (todo corre en una transacción): leé el mensaje, corregí el esquema o las políticas y volvé a correrlo.
+5. En una query nueva, pegá `public-order-link.sql` y tocá **Run**.
+6. Verificá en una query nueva:
+
+   ```sql
+   select proname, prosecdef
+   from pg_proc
+   where proname in ('restore_work_orders', 'change_order_photos', 'get_public_work_order');
+   ```
+
+   Deben aparecer las tres funciones (`prosecdef` = `true` solo en `get_public_work_order`).
+7. Publicá el `index.html` nuevo y abrí un enlace `index.html?id=<uuid>` en una ventana privada (sin sesión). Debe mostrar la orden. Si el navegador muestra la versión vieja, recargá: el Service Worker cambió de versión (`taller-ot-v6`).
+
+Si preferís la CLI: `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/safe-order-operations.sql` y luego lo mismo con `public-order-link.sql`, usando la cadena de conexión del rol `postgres` (*Project Settings → Database*).
+
+## Enlace público para clientes (`public-order-link.sql`)
+
+Por qué un RPC y no una política RLS para `anon`: una política `SELECT ... to anon using (true)` dejaría que cualquiera con la clave anon (que está en el `index.html`) liste **todas** las órdenes de todos los usuarios. El RPC, en cambio:
+
+- Es `SECURITY DEFINER` con `search_path = ''`, así que lee la fila aunque RLS siga siendo solo-dueño, pero **solo** la fila con el UUID exacto que se le pasa. No acepta filtros, no lista, no busca.
+- Devuelve un conjunto fijo de campos para mostrar al cliente. **No** devuelve `user_id`, `telefono` ni `created_at`.
+- `anon` no recibe ningún privilegio sobre la tabla; solo `EXECUTE` sobre esta función (también `authenticated`, para que el enlace funcione si quien lo abre tiene sesión en otra cuenta).
+- La seguridad depende de que el UUID sea imposible de adivinar (UUID v4, 122 bits aleatorios). Quien tenga el enlace ve la orden; si un enlace se filtra, la única forma de revocarlo hoy es borrar la orden.
+- El frontend valida que `?id=` tenga formato UUID antes de llamar al RPC.
+
+Rollback (deja el enlace público sin funcionar, no toca datos):
+
+```sql
+drop function if exists public.get_public_work_order(uuid);
+```

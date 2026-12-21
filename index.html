@@ -1313,22 +1313,22 @@
 
             container.textContent = '';
             setEscapedHTML(container, `
-                <div class="flex justify-between items-center">
-                    <div class="text-sm text-gray-600">
+                <div class="flex flex-col sm:flex-row justify-between items-center gap-3">
+                    <div class="text-sm text-gray-600 text-center sm:text-left">
                         Mostrando <span class="font-bold">${start}</span> - <span class="font-bold">${end}</span> de <span class="font-bold">${totalOrders}</span> órdenes
                         ${filteredOrders ? ' (filtradas)' : ''}
                     </div>
-                    <div class="flex items-center space-x-2">
+                    <div class="flex items-center gap-2">
                         <button id="prev-page-btn" 
-                            class="px-4 py-2 rounded-lg font-bold text-sm transition-colors ${isFirstPage ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'bg-indigo-100 text-indigo-700 hover:bg-indigo-200'}"
+                            class="min-h-[44px] px-3 sm:px-4 py-2 rounded-lg font-bold text-sm whitespace-nowrap transition-colors ${isFirstPage ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'bg-indigo-100 text-indigo-700 hover:bg-indigo-200'}"
                             ${isFirstPage ? 'disabled' : ''}>
                             <i class="fas fa-chevron-left mr-1"></i> Anterior
                         </button>
-                        <span class="px-3 py-2 text-sm font-medium text-gray-700">
-                            Página ${currentPage} de ${totalPages}
+                        <span class="px-1 sm:px-3 py-2 text-sm font-medium text-gray-700 whitespace-nowrap">
+                            <span class="hidden sm:inline">Página </span>${currentPage} de ${totalPages}
                         </span>
                         <button id="next-page-btn" 
-                            class="px-4 py-2 rounded-lg font-bold text-sm transition-colors ${isLastPage ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'bg-indigo-100 text-indigo-700 hover:bg-indigo-200'}"
+                            class="min-h-[44px] px-3 sm:px-4 py-2 rounded-lg font-bold text-sm whitespace-nowrap transition-colors ${isLastPage ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'bg-indigo-100 text-indigo-700 hover:bg-indigo-200'}"
                             ${isLastPage ? 'disabled' : ''}>
                             Siguiente <i class="fas fa-chevron-right ml-1"></i>
                         </button>
@@ -2299,6 +2299,8 @@
          * @param {string} orderId - UUID de la orden a consultar
          * @returns {Promise<void>}
          */
+        const PUBLIC_ORDER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
         async function showPublicOrderView(orderId) {
             // Ocultar contenedores de la app privada
             authContainer.classList.add('hidden');
@@ -2308,12 +2310,15 @@
             publicContainer.classList.remove('hidden');
             
             try {
-                // Consultar la orden a Supabase por ID
+                // El cliente no tiene sesión: RLS bloquea SELECT directo sobre work_orders.
+                // El RPC get_public_work_order devuelve solo esta orden y sin datos privados
+                // (ver database/public-order-link.sql).
+                if (!PUBLIC_ORDER_ID_PATTERN.test(orderId)) {
+                    showPublicError("El enlace de la orden no es válido.");
+                    return;
+                }
                 const { data: order, error } = await supabaseClient
-                    .from('work_orders')
-                    .select('*')
-                    .eq('id', orderId)
-                    .single();
+                    .rpc('get_public_work_order', { p_id: orderId });
                 
                 if (error) throw error;
                 
