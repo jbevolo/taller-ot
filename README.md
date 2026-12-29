@@ -13,7 +13,7 @@ PWA para la gestion de ordenes de trabajo en talleres mecanicos. Incluye panel a
 - **Impresion** de orden (formato documento oficial con firmas) y borrador desde el formulario (`index.html:1758-1794`, `index.html:1802-1820`)
 - **Compartir por WhatsApp** con resumen y enlace al portal del cliente (`index.html:1567-1594`)
 - **Backup y restauracion** de todas las ordenes como archivo JSON (`index.html:1832-1920`)
-- **PWA offline** del shell (Service Worker con cache-first de assets estaticos) (`sw.js:1-39`)
+- **PWA offline** del shell (Service Worker con red primero y copia local si no hay conexion) (`sw.js`)
 - **Busqueda** en tiempo real con debounce de 300 ms sobre numero, cliente, vehiculo, dominio y telefono (`index.html:844-888`)
 - **Paginacion** de 50 ordenes por pagina (`index.html:507`, `index.html:767-819`)
 
@@ -37,7 +37,7 @@ No hay paso de compilacion, bundler ni framework JavaScript. Toda la aplicacion 
 | Archivo | Responsabilidad |
 |---------|----------------|
 | `index.html` | Aplicacion completa: HTML, estilos, logica JS modulo (auth, CRUD, fotos, backup, impresion, vista publica, notificaciones) |
-| `sw.js` | Service Worker: precache de shell y CDN, estrategia cache-first |
+| `sw.js` | Service Worker: precache de shell y CDN, red primero con respaldo offline |
 | `manifest.json` | Web App Manifest para PWA (nombre, iconos, theme, display standalone) |
 | `sample_backup.json` | Ejemplo de archivo de backup con formato de referencia |
 | `icon.png` | Icono de la PWA (512x512) |
@@ -138,11 +138,11 @@ No hay paso de compilacion, bundler ni framework JavaScript. Toda la aplicacion 
 
 ## PWA y funcionamiento offline
 
-**Que se cachea** (`sw.js:12-17`):
-- `index.html` y `manifest.json` (shell de la aplicacion)
+**Que se cachea** (`sw.js`):
+- `index.html`, `manifest.json` e `icon.png` (shell de la aplicacion)
 - CDN de Tailwind CSS y Supabase JS
 
-**Estrategia**: cache-first — primero busca en cache, si no existe recien consulta la red (`sw.js:35-38`).
+**Estrategia**: red primero — pide siempre la version publicada y usa la copia local solo si no hay conexion. Al activarse borra las copias de versiones anteriores.
 
 **Que NO funciona offline**:
 - Autenticacion (requiere conexion a Supabase)
@@ -191,7 +191,7 @@ En resumen: la PWA cachea el shell de la aplicacion para que la interfaz cargue 
 | Vista publica: `?id=` en URL, RPC anonimo `get_public_work_order` | `index.html` (`showPublicOrderView`), `database/public-order-link.sql` |
 | Impresion: nueva ventana con Tailwind CDN | `index.html:1758-1794` |
 | WhatsApp: genera link wa.me | `index.html:1567-1594` |
-| SW: cache-first, precache 4 assets | `sw.js:12-17`, `sw.js:35-38` |
+| SW: red primero con respaldo offline | `sw.js` |
 | Manifest: standalone, theme #4f46e5, bg #f3f4f6 | `manifest.json:6-8` |
 | innerHTML sin sanitizacion (riesgo XSS) | `index.html:1230`, `index.html:1656`, `index.html:1728` |
 | sample_backup.json formato legacy | `sample_backup.json:1-15` |
