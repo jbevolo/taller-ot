@@ -106,3 +106,17 @@ Rollback (deja el enlace público sin funcionar, no toca datos):
 ```sql
 drop function if exists public.get_public_work_order(uuid);
 ```
+
+## Permisos de las fotos (`photos-storage-policies.sql`)
+
+Quita las dos politicas abiertas del bucket `photos` y deja que cada cuenta liste y suba solo en su carpeta. Como antes, ninguna politica permite borrar archivos desde la app. No modifica archivos ni ordenes. Los enlaces de fotos ya guardados siguen abriendo porque el bucket continua siendo publico.
+
+Se aplica igual que las otras migraciones y es idempotente. Rollback, que **vuelve a exponer la lista de fotos**:
+
+```sql
+drop policy if exists photos_select_own on storage.objects;
+drop policy if exists photos_insert_own on storage.objects;
+create policy "Permitir ver fotos" on storage.objects for select using (bucket_id = 'photos');
+create policy "Permitir subida de fotos" on storage.objects for insert
+    with check (bucket_id = 'photos' and auth.role() = 'authenticated');
+```

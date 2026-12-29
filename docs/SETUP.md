@@ -117,9 +117,8 @@ La tabla `work_orders` debe tener RLS habilitado. Las politicas actuales segun e
 - **Nombre del bucket**: `photos` (`index.html:1105`)
 - **Tipo**: publico (las URLs de las fotos se obtienen via `getPublicUrl`, `index.html:1114`)
 - **Rutas de subida**: fotos del trabajo bajo el namespace `{user_id}/`; adjuntos de planilla bajo `{user_id}/verification/{uuid}.{ext}` conservando solo extensiones permitidas.
-- **Permisos necesarios**:
-  - El usuario autenticado debe poder subir archivos a su propia carpeta (`user_id/`).
-  - La lectura publica debe estar habilitada para que las URLs de las fotos funcionen en la vista publica del cliente y en WhatsApp.
+- **Permisos**: los define `database/photos-storage-policies.sql`. Cada cuenta lista y sube solo dentro de `{user_id}/`. No hay politica de borrado: los `remove()` de la app no eliminan archivos. Nadie puede listar el bucket sin sesion.
+- **Lectura por enlace**: el bucket es publico, asi que quien tenga la URL exacta de un archivo puede abrirlo (vista del cliente y WhatsApp). No hace falta una politica `SELECT` publica: esa politica permitiria listar todos los archivos.
 - **Eliminacion**: al borrar una foto, se extrae la ruta de la URL publica y se elimina del bucket (`index.html:1450-1458`).
 
 ---
@@ -143,6 +142,7 @@ La tabla `work_orders` debe tener RLS habilitado. Las politicas actuales segun e
    - [ ] RLS habilitado en `work_orders` con las politicas descritas.
    - [ ] Bucket `photos` creado (publico o con politicas de lectura publica + escritura autenticada).
    - [ ] Revisar y aplicar manualmente `database/safe-order-operations.sql` siguiendo `database/README.md`. La migracion debe probarse primero en staging y no se considera desplegada por estar en el repositorio.
+   - [ ] Aplicar `database/photos-storage-policies.sql` (permisos del bucket `photos`).
    - [ ] Aplicar `database/public-order-link.sql` (RPC del enlace publico para clientes) siguiendo `database/README.md`.
 
 2. **Frontend**
